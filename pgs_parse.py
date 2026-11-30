@@ -59,9 +59,13 @@ def decode_rle(data, width, height):
             x += c
             i += 2
         elif c < 0x80:  # 00 NN MM -> long transparent run
+            if i + 2 >= n:
+                break
             x += ((c - 0x40) << 8) | data[i + 2]
             i += 3
         elif c < 0xC0:  # 00 NN MM -> run of (NN-0x80) pixels of color MM
+            if i + 2 >= n:
+                break
             run = c - 0x80
             col = data[i + 2]
             if x < width:
@@ -69,6 +73,8 @@ def decode_rle(data, width, height):
             x += run
             i += 3
         else:  # 00 NN MM QQ -> long colored run
+            if i + 3 >= n:
+                break
             run = ((c - 0xC0) << 8) | data[i + 2]
             col = data[i + 3]
             if x < width:
@@ -305,16 +311,16 @@ def _process_display_set(segs, objects, palettes, frag, open_caps, finalize,
         elif seg_type == SEG_ODS:
             obj_id = _u16(data, 0)
             seq = data[3]
-            dlen = _u24(data, 4)
             first = bool(seq & 0x80)
             last = bool(seq & 0x40)
             if first:
                 w = _u16(data, 7)
                 h = _u16(data, 9)
-                rle = bytearray(data[11:11 + max(dlen - 4, 0)])
+                rle = bytearray(data[11:])
                 frag[obj_id] = [w, h, rle]
             elif obj_id in frag:
-                frag[obj_id][2].extend(data[7:7 + dlen])
+                # Continuation ODS segments omit the length, width and height.
+                frag[obj_id][2].extend(data[4:])
             if last and obj_id in frag:
                 w, h, rle = frag.pop(obj_id)
                 rle = bytes(rle)
